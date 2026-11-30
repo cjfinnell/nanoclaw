@@ -96,6 +96,27 @@ describe('buildSubscriptionRow', () => {
     expect(() => buildSubscriptionRow({ repo: 'a/b' })).toThrow(/--agent-group-id/);
     expect(() => buildSubscriptionRow({ agent_group_id: 'ag-1', number: 5 })).toThrow(/--repo/);
   });
+
+  it('accepts the alert source with a raw subject', () => {
+    const row = buildSubscriptionRow({
+      agent_group_id: 'ag-1',
+      source: 'alert',
+      subject: 'alert:*',
+      event_types: 'alert.down,alert.warn',
+    });
+    expect(row.source).toBe('alert');
+    expect(row.subject).toBe('alert:*');
+    expect(JSON.parse(row.event_types_json)).toEqual(['alert.down', 'alert.warn']);
+  });
+
+  it('rejects --repo sugar and unknown sources outside github', () => {
+    expect(() => buildSubscriptionRow({ agent_group_id: 'ag-1', source: 'alert', repo: 'a/b' })).toThrow(
+      /--source github/,
+    );
+    expect(() => buildSubscriptionRow({ agent_group_id: 'ag-1', source: 'rss', subject: 'rss:*' })).toThrow(
+      /--source must be/,
+    );
+  });
 });
 
 describe('subscriptions CLI resource', () => {

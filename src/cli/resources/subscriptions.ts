@@ -34,7 +34,7 @@ import type { Subscription } from '../../types.js';
 import { registerResource } from '../crud.js';
 import type { CallerContext } from '../frame.js';
 
-const SOURCES = ['github'] as const;
+const SOURCES = ['github', 'alert'] as const;
 
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SUBJECT_RE = /^[a-z0-9][a-z0-9:_/#.*?-]*$/;
@@ -90,6 +90,9 @@ export function buildSubscriptionRow(
 
   const repo = strarg(args, 'repo');
   const number = numarg(args, 'number');
+  if (repo && source !== 'github') {
+    throw new Error(`--repo only applies to --source github; use --subject for ${source}`);
+  }
   let subject = strarg(args, 'subject');
   if (!subject && repo) {
     if (!REPO_RE.test(repo)) throw new Error(`--repo must look like owner/name, got ${JSON.stringify(repo)}`);
@@ -167,7 +170,7 @@ registerResource({
       name: 'subject',
       type: 'string',
       description:
-        'Subject glob matched against the source thread key. GitHub repo level: github:repo:owner/name* — one thread: github:repo:owner/name#184.',
+        'Subject glob matched against the source thread key. GitHub repo level: github:repo:owner/name* — one thread: github:repo:owner/name#184. Alerts: alert:<origin>:<monitor>, e.g. alert:* or alert:kuma:arr-*.',
     },
     {
       name: 'event_types_json',
@@ -186,10 +189,11 @@ registerResource({
     create: {
       access: 'open',
       description:
-        'Subscribe this agent to events. Sugar: --repo owner/name [--number N] [--event-types pull_request,issue_comment] [--wake 0|1] [--expires 7d|none]. Advanced: --subject <raw glob> [--source github]. Idempotent per (group, source, subject).',
+        'Subscribe this agent to events. Sugar: --repo owner/name [--number N] [--event-types pull_request,issue_comment] [--wake 0|1] [--expires 7d|none]. Alerts: --source alert --subject alert:* --event-types alert.down,alert.warn. Advanced: --subject <raw glob> [--source github|alert]. Idempotent per (group, source, subject).',
       examples: [
         'ncl subscriptions create --repo cjfinnell/homelab --event-types pull_request,pull_request_review',
         'ncl subscriptions create --repo cjfinnell/homelab --number 184 --event-types issue_comment',
+        "ncl subscriptions create --source alert --subject 'alert:*' --event-types alert.down,alert.warn --wake 1",
       ],
       handler: async (args) => {
         const row = buildSubscriptionRow(args);

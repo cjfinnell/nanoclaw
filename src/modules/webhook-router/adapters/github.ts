@@ -140,9 +140,10 @@ export async function handleGithubRequest(
   finish(result.status, result.json);
 }
 
-class OversizeError extends Error {}
+/** Thrown by readBody when the body passes MAX_BODY_BYTES. Shared with the alert adapter. */
+export class OversizeError extends Error {}
 
-async function readBody(req: IncomingMessage): Promise<Buffer> {
+export async function readBody(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
