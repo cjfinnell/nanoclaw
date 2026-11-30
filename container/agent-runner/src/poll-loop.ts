@@ -1,3 +1,4 @@
+import { reportFailedAlerts } from './alert-catchup.js';
 import { findByName, getAllDestinations, type DestinationEntry } from './destinations.js';
 import {
   getPendingMessages,
@@ -656,6 +657,7 @@ export async function processQuery(
           const archivedResult = [resultText, failed ? event.error : undefined].filter(Boolean).join('\n');
           if (routing.taskRun && !taskBlockNudged) await autoAppendTaskLog(archivedResult);
           if (failed) {
+            await reportFailedAlerts([routing]);
             // A failed turn needs a visible notice even after a partial reply.
             // Only the provider's dedicated error field is channel content;
             // unwrapped model output and raw diagnostics remain private.
@@ -749,6 +751,13 @@ export async function processQuery(
       // only one notice. The host picks an a2a reply's session by in_reply_to,
       // so agent routes also compare it.
       const failedRoutes = [...(answering ? [routing] : []), ...queuedTurns.map((turn) => turn.routing)];
+      try {
+        await reportFailedAlerts(failedRoutes);
+      } catch (reportError) {
+        log(
+          `Failed to report unhandled alerts: ${reportError instanceof Error ? reportError.message : String(reportError)}`,
+        );
+      }
       const noticed: RoutingContext[] = [];
       for (const target of failedRoutes) {
         if (!sendsFailureNotice(target)) continue;

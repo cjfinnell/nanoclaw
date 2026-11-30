@@ -489,6 +489,18 @@ describe('error result with no <message> envelope', () => {
     expect(pushes).toHaveLength(0);
   });
 
+  it('reports unhandled alerts to the host when an alert turn fails (local patch)', async () => {
+    const { query } = makeResultQuery({ type: 'result', text: '', isError: true, error: 'quota' });
+    const alerts = [{ at: 't1', text: '[alert] alert.down on alert:kuma:x' }];
+    const routing = { ...ERR_ROUTING, platformId: 'webhook:alert', channelType: 'webhook', alerts };
+
+    await processQuery(query, routing, ['m1'], 'mock', undefined, 'prompt', undefined);
+
+    const out = getUndeliveredMessages();
+    expect(out.map((row) => row.kind)).toEqual(['system']);
+    expect(JSON.parse(out[0].content)).toEqual({ action: 'alert_turn_failed', alerts });
+  });
+
   it.each([
     ['provider error', 'billing hard-stop', 'billing hard-stop'],
     ['fallback text', undefined, GENERIC_FAILURE_NOTICE],
