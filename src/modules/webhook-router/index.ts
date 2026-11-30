@@ -16,11 +16,14 @@
  * per the subscription's flag. Events with no subscription are dropped —
  * the drop is the allowlist (cjfinnell/homelab#86).
  */
+import { registerDeliveryAction } from '../../delivery.js';
+import { unguarded } from '../../guard/types.js';
 import { registerWebhookHandler } from '../../webhook-server.js';
 import { getAlertWebhookToken, getGitHubWebhookSecret } from '../../config.js';
 import { log } from '../../log.js';
 import { MIN_TOKEN_LENGTH, handleAlertRequest } from './adapters/alert.js';
 import { handleGithubRequest } from './adapters/github.js';
+import { handleFailedAlerts } from './catchup.js';
 import { claimDeliveryId } from './dedupe.js';
 import { deliverEvent } from './deliver.js';
 import type { WebhookEvent } from './event.js';
@@ -42,6 +45,12 @@ async function routeEvent(event: WebhookEvent) {
     },
   };
 }
+
+registerDeliveryAction(
+  'alert_turn_failed',
+  handleFailedAlerts,
+  unguarded('re-queues into the calling session; the only outward effect is a DM to the owner'),
+);
 
 const secret = getGitHubWebhookSecret();
 

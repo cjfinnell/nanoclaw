@@ -1,4 +1,5 @@
 import { findByRouting } from './destinations.js';
+import { alertEntries, type AlertEntry } from './alert-catchup.js';
 import type { MessageInRow } from './db/messages-in.js';
 import { TIMEZONE, formatLocalTime, formatLocalStamp } from './timezone.js';
 import './providers/index.js';
@@ -177,6 +178,8 @@ export interface RoutingContext {
   taskRun: boolean;
   /** Every non-echo row that woke this turn is a failure notice. */
   failureNoticeWake?: boolean;
+  /** Alert webhook events in the batch, reported to the host if the turn fails (local patch). */
+  alerts?: AlertEntry[];
 }
 
 /**
@@ -204,6 +207,7 @@ export function extractRouting(messages: MessageInRow[]): RoutingContext {
     taskRun: messages.some((m) => m.kind === 'task') && messages.every((m) => m.kind === 'task' || isSessionEcho(m)),
     // Accumulated trigger=0 context rides along but did not wake the turn.
     failureNoticeWake: waking.length > 0 && waking.every(isFailureNotice),
+    alerts: alertEntries(messages),
   };
 }
 
