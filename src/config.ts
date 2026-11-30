@@ -22,6 +22,7 @@ const envConfig = readEnvFile([
   'NANOCLAW_EGRESS_NETWORK',
   'WEBHOOK_PORT',
   'WEBHOOK_GITHUB_SECRET',
+  'WEBHOOK_ALERT_TOKEN',
   'WEBHOOK_HOST',
   'NANOCLAW_ABSOLUTE_CEILING_MS',
   'NANOCLAW_CLAIM_STUCK_MS',
@@ -145,6 +146,12 @@ export function getWebhookPort(): number {
 // port so a late process override still wins.
 export function getGitHubWebhookSecret(): string {
   return process.env.WEBHOOK_GITHUB_SECRET || envConfig.WEBHOOK_GITHUB_SECRET || '';
+}
+
+// Bearer token for the alert adapter (/webhook/alert: Uptime Kuma, watchdog
+// scripts). Empty = /webhook/alert is not registered.
+export function getAlertWebhookToken(): string {
+  return process.env.WEBHOOK_ALERT_TOKEN || envConfig.WEBHOOK_ALERT_TOKEN || '';
 }
 
 // Loopback by default: platforms reach the port through a tunnel or reverse
