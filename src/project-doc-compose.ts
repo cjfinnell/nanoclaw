@@ -21,6 +21,7 @@ import path from 'path';
 
 import { parseSkillSelection, sanitizeStoredMcpServers } from './container-config.js';
 import { getContainerConfig } from './db/container-configs.js';
+import { envValue } from './env.js';
 import { readGroupPersona } from './group-persona.js';
 import { log } from './log.js';
 import type { AgentGroup } from './types.js';
@@ -155,6 +156,34 @@ const BASE_DOC_SECTION = 'NanoClaw Runtime Contract';
 // scheduling teaches `ncl tasks`.
 const NCL_DEPENDENT_MODULES = new Set(['cli', 'scheduling']);
 
+// Local patch (cjfinnell fork): modules named in NANOCLAW_LAZY_MODULE_DOCS
+// (comma list in .env, or `all`) are not inlined. Each gets a two-line stub
+// that names the module and points at its doc under CONTAINER_MCP_TOOLS_DIR,
+// which the runner mounts read-only, so the agent reads it only when it needs
+// those tools. Unset means stock behaviour. Read per compose, so a .env change
+// reaches each agent on its next spawn with no host restart.
+const LAZY_MODULE_DOCS_ENV = 'NANOCLAW_LAZY_MODULE_DOCS';
+const CONTAINER_MCP_TOOLS_DIR = '/app/src/mcp-tools';
+
+function lazyModuleDocs(): Set<string> | 'all' {
+  const raw = envValue(LAZY_MODULE_DOCS_ENV)?.trim();
+  if (!raw) return new Set();
+  if (raw === 'all') return 'all';
+  return new Set(
+    raw
+      .split(',')
+      .map((m) => m.trim())
+      .filter(Boolean),
+  );
+}
+
+/** Stub for a lazily loaded module: its first `##` heading plus the path to read. */
+export function lazyModuleStub(moduleName: string, doc: string): string {
+  const heading = doc.match(/^##\s+(.+)$/m)?.[1]?.trim();
+  const file = `${CONTAINER_MCP_TOOLS_DIR}/${moduleName}.instructions.md`;
+  return `${heading ? `${heading}. ` : ''}Before you first use these tools in a session, read \`${file}\` for the full instructions.`;
+}
+
 // Resolved at call time (process.cwd() = project root) so tests can swap cwd.
 const MCP_TOOLS_HOST_SUBPATH = path.join('container', 'agent-runner', 'src', 'mcp-tools');
 const SKILLS_HOST_SUBPATH = path.join('container', 'skills');
@@ -216,13 +245,16 @@ export async function composeGroupProjectDoc(
   // `<name>.instructions.md`, describing how to use that module's tools.
   const cliDisabled = configRow?.cli_scope === 'disabled';
   const mcpToolsHostDir = path.join(process.cwd(), MCP_TOOLS_HOST_SUBPATH);
+  const lazy = lazyModuleDocs();
   if (fs.existsSync(mcpToolsHostDir)) {
     for (const entry of fs.readdirSync(mcpToolsHostDir).sort()) {
       const match = entry.match(/^(.+)\.instructions\.md$/);
       if (!match) continue;
       const moduleName = match[1];
       if (cliDisabled && NCL_DEPENDENT_MODULES.has(moduleName)) continue;
-      push(`NanoClaw Module: ${moduleName}`, fs.readFileSync(path.join(mcpToolsHostDir, entry), 'utf-8'), true);
+      const doc = fs.readFileSync(path.join(mcpToolsHostDir, entry), 'utf-8');
+      const isLazy = lazy === 'all' || lazy.has(moduleName);
+      push(`NanoClaw Module: ${moduleName}`, isLazy ? lazyModuleStub(moduleName, doc) : doc, true);
     }
   }
 

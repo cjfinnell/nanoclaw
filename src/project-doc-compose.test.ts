@@ -453,3 +453,47 @@ describe('composeGroupProjectDoc size cap', () => {
     expect(log.error).not.toHaveBeenCalled();
   });
 });
+
+describe('composeGroupProjectDoc lazy module docs (local patch)', () => {
+  function setEnv(line: string): void {
+    fs.writeFileSync(path.join(TEST_ROOT, 'source', '.env'), `${line}\n`);
+  }
+
+  it('inlines every module in full when the setting is absent', async () => {
+    const ag = await seed('ag-lazy-off', 'lazy-off');
+
+    const doc = await compose(ag);
+
+    expect(doc).not.toContain('/app/src/mcp-tools/');
+  });
+
+  it('replaces only the named modules with a stub that points at the mounted doc', async () => {
+    const ag = await seed('ag-lazy', 'lazy-group');
+    setEnv('NANOCLAW_LAZY_MODULE_DOCS=cli, interactive');
+    const full = fs.readFileSync(
+      path.join(REPO_ROOT, 'container', 'agent-runner', 'src', 'mcp-tools', 'cli.instructions.md'),
+      'utf-8',
+    );
+
+    const doc = await compose(ag);
+
+    expect(doc).toContain('# NanoClaw Module: cli');
+    expect(doc).toContain('`/app/src/mcp-tools/cli.instructions.md`');
+    expect(doc).toContain('`/app/src/mcp-tools/interactive.instructions.md`');
+    expect(doc).not.toContain(full.trim());
+    expect(doc).not.toContain('/app/src/mcp-tools/core.instructions.md');
+    expect(doc).toContain('# NanoClaw Module: core');
+  });
+
+  it('stubs every module with `all`, and still honours cli_scope=disabled', async () => {
+    const ag = await seed('ag-lazy-all', 'lazy-all');
+    await updateContainerConfigScalars(ag.id, { cli_scope: 'disabled' });
+    setEnv('NANOCLAW_LAZY_MODULE_DOCS=all');
+
+    const doc = await compose(ag);
+
+    expect(doc).toContain('`/app/src/mcp-tools/core.instructions.md`');
+    expect(doc).not.toContain('# NanoClaw Module: cli');
+    expect(doc).not.toContain('# NanoClaw Module: scheduling');
+  });
+});
